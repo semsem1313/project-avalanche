@@ -1,0 +1,8 @@
+# Development, testing, and verification dependencies.
+# These are kept strictly separate from the core library in requirements.txt.
+-r requirements.txt
+pytest>=8.0
+
+# Note: Additional verification/visualization tools (e.g., torch for gradient
+# checking in Checkpoint 1, matplotlib for training curves in Checkpoint 3)
+# will be added here only when needed in their respective checkpoints.

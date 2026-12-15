@@ -1,0 +1,5 @@
+# Core library runtime dependency ONLY.
+# Strict Project Rule: Project Avalanche's core library uses NumPy only.
+# Testing, gradient-verification (PyTorch), dataset loading, and plotting
+# dependencies belong in requirements-dev.txt, never here.
+numpy>=1.26
