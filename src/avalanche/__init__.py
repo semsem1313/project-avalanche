@@ -1,3 +1,6 @@
-"""Project Avalanche: A small deep learning library built from scratch using NumPy."""
+"""Project Avalanche"""
+
+from .tensor import Tensor
 
 __version__ = "0.1.0"
+__all__ = ["Tensor", "__version__"]

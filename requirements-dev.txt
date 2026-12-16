@@ -2,7 +2,8 @@
 # These are kept strictly separate from the core library in requirements.txt.
 -r requirements.txt
 pytest>=8.0
+# Used strictly for gradient verification in tests/ — NEVER imported in src/avalanche/.
+torch>=2.6
 
-# Note: Additional verification/visualization tools (e.g., torch for gradient
-# checking in Checkpoint 1, matplotlib for training curves in Checkpoint 3)
+# Note: Additional visualization tools (e.g., matplotlib for training curves in Checkpoint 3)
 # will be added here only when needed in their respective checkpoints.
