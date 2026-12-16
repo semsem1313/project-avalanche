@@ -28,6 +28,12 @@ def test_scalar_example_manual_and_pytorch() -> None:
     t_loss = (ta * tb) + tc
     t_loss.backward()
 
+    print(
+        f"\n[Scalar L = a*b + c] "
+        f"Avalanche out={loss.item()}, grads=({a.grad}, {b.grad}, {c.grad}) | "
+        f"PyTorch out={t_loss.item()}, grads=({ta.grad.item()}, {tb.grad.item()}, {tc.grad.item()})"
+    )
+
     assert np.allclose(a.grad, ta.grad.numpy(), atol=1e-7, rtol=1e-6)
     assert np.allclose(b.grad, tb.grad.numpy(), atol=1e-7, rtol=1e-6)
     assert np.allclose(c.grad, tc.grad.numpy(), atol=1e-7, rtol=1e-6)
@@ -61,6 +67,11 @@ def test_multipath_shared_node_accumulation() -> None:
     tout = (ta + tb) * (ta + tc)
     tout.backward(torch.tensor(upstream, dtype=torch.float64))
 
+    print(
+        f"\n[Multipath x*x+x] x.grad={x.grad} | "
+        f"[Diamond] Avalanche a.grad={a.grad} vs PyTorch a.grad={ta.grad.numpy()}"
+    )
+
     assert np.allclose(out.data, tout.detach().numpy(), atol=1e-7, rtol=1e-6)
     assert np.allclose(a.grad, ta.grad.numpy(), atol=1e-7, rtol=1e-6)
     assert np.allclose(b.grad, tb.grad.numpy(), atol=1e-7, rtol=1e-6)
@@ -86,6 +97,10 @@ def test_vector_and_matrix_add_mul_against_pytorch() -> None:
     tout = (tx * ty) + tz
     tout.backward(torch.tensor(upstream, dtype=torch.float64))
 
+    print(
+        f"\n[Matrix (x*y)+z] Avalanche x.grad=\n{x.grad}\nPyTorch x.grad=\n{tx.grad.numpy()}"
+    )
+
     assert np.allclose(out.data, tout.detach().numpy(), atol=1e-7, rtol=1e-6)
     assert np.allclose(x.grad, tx.grad.numpy(), atol=1e-7, rtol=1e-6)
     assert np.allclose(y.grad, ty.grad.numpy(), atol=1e-7, rtol=1e-6)
@@ -106,6 +121,10 @@ def test_reverse_scalar_and_numpy_array_ops() -> None:
     t_const = torch.tensor(np_const, dtype=torch.float64)
     tout = (3.0 + tx) * 2.5 + t_const + (t_const * tx)
     tout.backward(torch.tensor(upstream, dtype=torch.float64))
+
+    print(
+        f"\n[Reverse scalar/ndarray] Avalanche x.grad={x.grad} | PyTorch x.grad={tx.grad.numpy()}"
+    )
 
     assert np.allclose(out.data, tout.detach().numpy(), atol=1e-7, rtol=1e-6)
     assert np.allclose(x.grad, tx.grad.numpy(), atol=1e-7, rtol=1e-6)
@@ -138,6 +157,12 @@ def test_broadcasting_gradients_against_pytorch(
     tb = torch.tensor(b_val, dtype=torch.float64, requires_grad=True)
     tout = (ta + tb) if op == "add" else (ta * tb)
     tout.backward(torch.tensor(upstream, dtype=torch.float64))
+
+    print(
+        f"\n[Broadcast {shape_a} {op} {shape_b}] "
+        f"Avalanche b.grad.shape={b.grad.shape} max_diff_a={np.max(np.abs(a.grad - ta.grad.numpy())):.2e}, "
+        f"max_diff_b={np.max(np.abs(b.grad - tb.grad.numpy())):.2e}"
+    )
 
     assert a.grad is not None and a.grad.shape == shape_a
     assert b.grad is not None and b.grad.shape == shape_b
