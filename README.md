@@ -2,8 +2,6 @@
 
 A small deep learning library built from scratch using **NumPy**, created to understand what happens internally when we run `loss.backward()` — from tracking operations and building computational graphs to backpropagation, optimizers, and training neural networks.
 
-> **Why "Avalanche"?** In backpropagation, gradients flow backward from the output loss through the computational graph, one layer triggering the next — like an avalanche.
-
 ---
 
 ## Project Objectives & Strict Rules
@@ -11,7 +9,7 @@ A small deep learning library built from scratch using **NumPy**, created to und
 - **Core Library (`src/avalanche/`)**: Uses **NumPy only** for numerical computations (plus Python's standard library). No PyTorch, TensorFlow, JAX, or external autograd engines are used to implement `avalanche`.
 - **Dependency Separation**:
   - `requirements.txt` contains **only** the core library dependency (`numpy`).
-  - `requirements-dev.txt` contains development, testing, and verification tools (currently `pytest`; later checkpoints will add verification/plotting tools such as `torch` for gradient checking and `matplotlib` for training curves).
+  - `requirements-dev.txt` contains development, testing, and verification tools (`pytest`, and `torch` strictly for gradient verification in `tests/`; `matplotlib` will be added in Checkpoint 3 for training curves).
   - External libraries may only be used for downloading/loading datasets, visualizing results, testing, and verifying gradients.
 
 ---
@@ -27,9 +25,16 @@ winter_proj_scale/ (GitHub: project-avalanche)
 ├── requirements-dev.txt    # Dev & testing dependencies (pytest, etc.)
 ├── src/
 │   └── avalanche/
-│       └── __init__.py     # Core library package root
+│       ├── __init__.py          # Core library package root (exports Tensor)
+│       └── tensor.py            # NumPy-only Tensor & reverse-mode autograd engine
 ├── tests/
-│   └── test_setup.py       # Environment and package smoke tests
+│   ├── __init__.py              # Makes tests importable as a package
+│   ├── gradcheck.py             # PyTorch-free central finite-difference checker
+│   ├── test_setup.py            # Environment and package smoke tests
+│   ├── test_tensor_basic.py     # Core Tensor, graph, +, *, and broadcasting tests
+│   ├── test_tensor_arithmetic.py # Negation, -, /, **, and reflected op tests
+│   ├── test_tensor_ops.py       # matmul, sum, mean, exp, log, reshape, transpose tests
+│   └── test_autograd_gradcheck.py # Finite-difference checks & autograd stress tests
 ├── examples/               # Runnable examples and training scripts
 ├── datasets/               # Local dataset storage (contents git-ignored)
 ├── reports/                # Saved training curves and experiment logs
@@ -69,6 +74,26 @@ python -m venv .venv
 ## Implemented Features
 
 - **Checkpoint 0**: Git repository initialization, private GitHub repository connection (`project-avalanche`), clean `src/` package layout, strict dependency separation (`requirements.txt` vs `requirements-dev.txt`), local `.venv`, smoke tests, and beginner glossary.
+- **Checkpoint 1**: NumPy-only `Tensor` class and reverse-mode automatic differentiation engine in `src/avalanche/tensor.py`:
+  - Dynamic computational graph construction, topological sort (DFS), `backward()`, `zero_grad()`, `float32`/`float64` preservation, and gradient accumulation with `unbroadcast`.
+  - Operations: `+`, `-`, unary `-`, `*`, `/`, `**` (including `0 ** 0` safeguard and reflected non-commutative ops), `@` (1D/2D/3D+ batched & broadcasted), `sum`, `mean`, `exp`, `log`, `reshape`, and `transpose` / `.T`.
+  - Verified against both PyTorch (`torch.float64` / `float32`) and an independent central finite-difference checker (`tests/gradcheck.py`).
+
+### Quick Usage Example
+
+```python
+from avalanche import Tensor
+
+a = Tensor(2.0, requires_grad=True)
+b = Tensor(3.0, requires_grad=True)
+c = Tensor(4.0, requires_grad=True)
+
+loss = (a * b) + c
+loss.backward()
+
+print(loss.item())        # 10.0
+print(a.grad, b.grad, c.grad)  # 3.0 2.0 1.0
+```
 
 ---
 
@@ -77,7 +102,7 @@ python -m venv .venv
 | Checkpoint | Milestone | Status |
 | :--- | :--- | :--- |
 | **Checkpoint 0** | Repository & Environment Setup | Complete |
-| **Checkpoint 1** | Automatic Differentiation Engine (Autograd) | Pending |
+| **Checkpoint 1** | Automatic Differentiation Engine (Autograd) | Complete |
 | **Checkpoint 2** | Building Blocks (Linear, ReLU, Softmax, Cross-Entropy, SGD, Adam) | Pending |
 | **Checkpoint 3** | First Model — MLP on MNIST (Target: ≥ 97% test accuracy) | Pending |
 | **Checkpoint 4** | Going Deeper — CNN on Fashion-MNIST (Target: ≥ 90% test accuracy) | Pending |
@@ -91,6 +116,12 @@ Run the test suite from the repository root using the project virtual environmen
 
 ```powershell
 .venv\Scripts\python.exe -m pytest -v
+```
+
+To also print live side-by-side Avalanche vs. PyTorch and finite-difference comparisons:
+
+```powershell
+.venv\Scripts\python.exe -m pytest -v -s
 ```
 
 ---

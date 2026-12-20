@@ -17,3 +17,21 @@ A beginner-friendly glossary of the engineering and Machine Learning terminology
 - **`src` Layout**: Organizing the importable Python package inside a `src/` folder (`src/avalanche/`) rather than at the repository root. This ensures tests run against the properly installed package rather than accidental local imports.
 - **Editable Install (`pip install -e .`)**: Installing the local package in "editable" (development) mode so Python can `import avalanche` from anywhere in the virtual environment while immediately reflecting edits made to files in `src/avalanche/`.
 - **`pytest`**: A Python testing framework that discovers and runs automated test functions (such as files matching `tests/test_*.py`) to verify that code behaves as expected.
+
+---
+
+## Checkpoint 1 — Automatic Differentiation (Autograd)
+
+- **Tensor**: A multi-dimensional container of numbers (backed by a NumPy array in Project Avalanche) wrapped with gradient metadata (`requires_grad`, `grad`) and hidden graph links (`_prev`, `_op`, `_backward`).
+- **Scalar, Vector, and Matrix**: Everyday names for tensors by number of dimensions (`ndim`) — scalar (0D, shape `()`), vector (1D, shape `(n,)`), and matrix (2D, shape `(m, n)`). Higher-dimensional grids (3D+) represent batches, images, and feature maps.
+- **Gradient**: The collection of partial derivatives of a scalar output (like `loss`) with respect to every element of an input tensor. `x.grad` always has the exact same shape as `x.data` and points in the direction that *increases* the output fastest.
+- **Chain Rule (and Multivariable Fan-Out)**: The calculus rule for differentiating composed functions by multiplying local derivatives along a chain: $\frac{dz}{dx} = \frac{dz}{dy} \cdot \frac{dy}{dx}$. If a tensor branches out and feeds into multiple paths, its total gradient is the **sum** of the gradients flowing back from every branch.
+- **Computational Differentiation**: Methods for computing derivatives in code: *symbolic* (algebraic rewriting, which blows up on large networks), *numerical* (finite differences, accurate for testing but far too slow for training), and *automatic* (exact and fast).
+- **Automatic Differentiation (Reverse-Mode Autograd)**: Breaking complex computations into elementary operations (`+`, `*`, `@`, `exp`, `log`, etc.), recording each step during the forward pass, and applying the chain rule in reverse to get gradients for all parameters in a single backward sweep.
+- **Computational Graph (DAG)**: A Directed Acyclic Graph formed dynamically during the forward pass, where nodes are `Tensor` objects and edges connect each output to the parent tensors that created it.
+- **Leaf Tensor vs. Intermediate Tensor**: A *leaf tensor* is created directly by the user (like model weights or inputs) with no parents (`_prev == ()`). An *intermediate tensor* is produced by an operation on other tensors and carries a `_backward()` rule pointing back to its parents.
+- **Backpropagation**: Running reverse-mode autograd backward from the output (`loss`) to the inputs, cascading local derivatives through the computational graph so every `requires_grad=True` tensor receives its gradient.
+- **Topological Sort**: Ordering graph nodes (via depth-first search) so every parent appears *before* its children. Reversing that order guarantees a node receives its complete accumulated gradient before passing gradients further back.
+- **Broadcasting & Unbroadcasting**: *Broadcasting* is NumPy's rule for aligning smaller shapes with larger ones (e.g., adding a `(3,)` bias to a `(2, 3)` batch) by virtually repeating elements. *Unbroadcasting* reverses this during backpropagation by summing upstream gradients over every prepended or stretched size-1 axis so `grad.shape` matches the original input shape.
+- **Central Finite Differences (Numerical Gradient Checking)**: Estimating $\frac{\partial f}{\partial x_i} \approx \frac{f(x + \epsilon e_i) - f(x - \epsilon e_i)}{2\epsilon}$ using pure calculus. Used in `tests/gradcheck.py` to independently verify our analytical gradients without PyTorch.
+- **`zero_grad()` & Gradient Accumulation**: Autograd adds (`+=`) incoming gradients instead of overwriting them, which makes multi-path graphs and micro-batch accumulation work automatically. Calling `zero_grad()` resets `tensor.grad = None` before starting a fresh training step.
