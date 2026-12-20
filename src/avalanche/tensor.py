@@ -545,6 +545,32 @@ class Tensor:
 
         return out
 
+    def relu(self) -> "Tensor":
+        """Element-wise Rectified Linear Unit: ``out = max(0, self)``."""
+        requires_grad = self.requires_grad
+        children = (self,) if requires_grad else ()
+        op = "relu" if requires_grad else ""
+
+        out = Tensor(
+            np.maximum(self.data, 0).astype(self.dtype, copy=False),
+            requires_grad=requires_grad,
+            _children=children,
+            _op=op,
+        )
+
+        if requires_grad:
+
+            def _backward() -> None:
+                if out.grad is None:
+                    return
+                # d(ReLU(x))/dx = 1 where x > 0, and 0 where x <= 0.
+                mask = (self.data > 0).astype(self.dtype)
+                _accumulate_grad(self, out.grad * mask)
+
+            out._backward = _backward
+
+        return out
+
     def reshape(self, *shape: Any) -> "Tensor":
         """Return a tensor with the same data rearranged into ``shape``."""
         new_shape = (
