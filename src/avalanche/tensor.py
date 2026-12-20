@@ -67,6 +67,25 @@ def _ensure_tensor(value: Any, dtype: np.dtype) -> "Tensor":
     return Tensor(value, requires_grad=False, dtype=dtype)
 
 
+def _expand_reduced_grad(
+    grad: np.ndarray,
+    target_shape: Tuple[int, ...],
+    axis: int | Tuple[int, ...] | None,
+    keepdims: bool,
+) -> np.ndarray:
+    """Broadcast a gradient from a reduced output back to ``target_shape``."""
+    if axis is None:
+        expanded = grad
+    else:
+        axes = (axis,) if isinstance(axis, int) else tuple(axis)
+        norm_axes = sorted(a % len(target_shape) for a in axes)
+        if not keepdims and norm_axes:
+            expanded = np.expand_dims(grad, axis=tuple(norm_axes))
+        else:
+            expanded = grad
+    return np.broadcast_to(expanded, target_shape)
+
+
 class Tensor:
     """Multi-dimensional array with reverse-mode automatic differentiation.
 
@@ -357,6 +376,247 @@ class Tensor:
     def __rpow__(self, other: Any) -> "Tensor":
         """Reflected power for ``scalar_or_array ** Tensor`` (non-commutative)."""
         return _ensure_tensor(other, dtype=self.dtype).__pow__(self)
+
+    def __matmul__(self, other: Any) -> "Tensor":
+        """Matrix multiplication / dot product: ``out = self @ other``."""
+        other_tensor = _ensure_tensor(other, dtype=self.dtype)
+        requires_grad = self.requires_grad or other_tensor.requires_grad
+        children = (self, other_tensor) if requires_grad else ()
+        op = "@" if requires_grad else ""
+
+        out = Tensor(
+            self.data @ other_tensor.data,
+            requires_grad=requires_grad,
+            _children=children,
+            _op=op,
+        )
+
+        if requires_grad:
+
+            def _backward() -> None:
+                if out.grad is None:
+                    return
+                a_1d = self.ndim == 1
+                b_1d = other_tensor.ndim == 1
+
+                if a_1d and b_1d:
+                    # 1D dot product: d(a · b)/da = b, d(a · b)/db = a.
+                    if self.requires_grad:
+                        _accumulate_grad(self, out.grad * other_tensor.data)
+                    if other_tensor.requires_grad:
+                        _accumulate_grad(other_tensor, out.grad * self.data)
+                else:
+                    # Treat 1D operands temporarily as 2D row/column matrices so
+                    # the same rule dL/dA = dL/dC @ B^T, dL/dB = A^T @ dL/dC applies.
+                    a_mat = self.data[None, :] if a_1d else self.data
+                    b_mat = other_tensor.data[:, None] if b_1d else other_tensor.data
+                    g_mat = out.grad
+                    if a_1d:
+                        g_mat = g_mat[..., None, :]
+                    if b_1d:
+                        g_mat = g_mat[..., :, None]
+
+                    if self.requires_grad:
+                        grad_a = g_mat @ np.swapaxes(b_mat, -1, -2)
+                        if a_1d:
+                            grad_a = np.squeeze(grad_a, axis=-2)
+                        _accumulate_grad(self, grad_a)
+                    if other_tensor.requires_grad:
+                        grad_b = np.swapaxes(a_mat, -1, -2) @ g_mat
+                        if b_1d:
+                            grad_b = np.squeeze(grad_b, axis=-1)
+                        _accumulate_grad(other_tensor, grad_b)
+
+            out._backward = _backward
+
+        return out
+
+    def __rmatmul__(self, other: Any) -> "Tensor":
+        """Reflected matrix multiplication for ``ndarray @ Tensor`` (non-commutative)."""
+        return _ensure_tensor(other, dtype=self.dtype).__matmul__(self)
+
+    def sum(
+        self, axis: int | Tuple[int, ...] | None = None, keepdims: bool = False
+    ) -> "Tensor":
+        """Sum elements over the given ``axis`` (or all elements if ``None``)."""
+        requires_grad = self.requires_grad
+        children = (self,) if requires_grad else ()
+        op = "sum" if requires_grad else ""
+
+        out = Tensor(
+            self.data.sum(axis=axis, keepdims=keepdims),
+            requires_grad=requires_grad,
+            _children=children,
+            _op=op,
+        )
+
+        if requires_grad:
+
+            def _backward() -> None:
+                if out.grad is None:
+                    return
+                # Each summed input contributes equally (local derivative = 1).
+                _accumulate_grad(
+                    self, _expand_reduced_grad(out.grad, self.shape, axis, keepdims)
+                )
+
+            out._backward = _backward
+
+        return out
+
+    def mean(
+        self, axis: int | Tuple[int, ...] | None = None, keepdims: bool = False
+    ) -> "Tensor":
+        """Mean of elements over the given ``axis`` (or all elements if ``None``)."""
+        requires_grad = self.requires_grad
+        children = (self,) if requires_grad else ()
+        op = "mean" if requires_grad else ""
+
+        out = Tensor(
+            self.data.mean(axis=axis, keepdims=keepdims),
+            requires_grad=requires_grad,
+            _children=children,
+            _op=op,
+        )
+
+        if requires_grad:
+            count = self.size // out.size if out.size > 0 else 1
+
+            def _backward() -> None:
+                if out.grad is None:
+                    return
+                # Each averaged element has local derivative 1 / count.
+                _accumulate_grad(
+                    self,
+                    _expand_reduced_grad(out.grad, self.shape, axis, keepdims) / count,
+                )
+
+            out._backward = _backward
+
+        return out
+
+    def exp(self) -> "Tensor":
+        """Element-wise natural exponential: ``out = e ** self``."""
+        requires_grad = self.requires_grad
+        children = (self,) if requires_grad else ()
+        op = "exp" if requires_grad else ""
+
+        out = Tensor(
+            np.exp(self.data),
+            requires_grad=requires_grad,
+            _children=children,
+            _op=op,
+        )
+
+        if requires_grad:
+
+            def _backward() -> None:
+                if out.grad is None:
+                    return
+                # d(e^x)/dx = e^x = out.data.
+                _accumulate_grad(self, out.grad * out.data)
+
+            out._backward = _backward
+
+        return out
+
+    def log(self) -> "Tensor":
+        """Element-wise natural logarithm: ``out = ln(self)``."""
+        requires_grad = self.requires_grad
+        children = (self,) if requires_grad else ()
+        op = "log" if requires_grad else ""
+
+        out = Tensor(
+            np.log(self.data),
+            requires_grad=requires_grad,
+            _children=children,
+            _op=op,
+        )
+
+        if requires_grad:
+
+            def _backward() -> None:
+                if out.grad is None:
+                    return
+                # d(ln(x))/dx = 1 / x.
+                _accumulate_grad(self, out.grad / self.data)
+
+            out._backward = _backward
+
+        return out
+
+    def reshape(self, *shape: Any) -> "Tensor":
+        """Return a tensor with the same data rearranged into ``shape``."""
+        new_shape = (
+            shape[0]
+            if len(shape) == 1 and isinstance(shape[0], (tuple, list))
+            else shape
+        )
+        requires_grad = self.requires_grad
+        children = (self,) if requires_grad else ()
+        op = "reshape" if requires_grad else ""
+
+        out = Tensor(
+            self.data.reshape(new_shape),
+            requires_grad=requires_grad,
+            _children=children,
+            _op=op,
+        )
+
+        if requires_grad:
+
+            def _backward() -> None:
+                if out.grad is None:
+                    return
+                # Reshaping moves elements without changing values, so reshape grad back.
+                _accumulate_grad(self, out.grad.reshape(self.shape))
+
+            out._backward = _backward
+
+        return out
+
+    def transpose(self, *axes: Any) -> "Tensor":
+        """Permute tensor axes (reverses all axes if no ``axes`` are given)."""
+        if not axes or (len(axes) == 1 and axes[0] is None):
+            perm: Tuple[int, ...] | None = None
+        elif len(axes) == 1 and isinstance(axes[0], (tuple, list)):
+            perm = tuple(axes[0])
+        else:
+            perm = tuple(axes)
+
+        requires_grad = self.requires_grad
+        children = (self,) if requires_grad else ()
+        op = "transpose" if requires_grad else ""
+
+        forward_data = self.data.transpose() if perm is None else self.data.transpose(perm)
+        out = Tensor(
+            forward_data,
+            requires_grad=requires_grad,
+            _children=children,
+            _op=op,
+        )
+
+        if requires_grad:
+
+            def _backward() -> None:
+                if out.grad is None:
+                    return
+                if perm is None:
+                    _accumulate_grad(self, out.grad.transpose())
+                else:
+                    # Apply the inverse permutation so every gradient returns to its original axis.
+                    norm_perm = tuple(a % self.ndim for a in perm)
+                    inv_perm = tuple(int(i) for i in np.argsort(norm_perm))
+                    _accumulate_grad(self, out.grad.transpose(inv_perm))
+
+            out._backward = _backward
+
+        return out
+
+    @property
+    def T(self) -> "Tensor":
+        """Transpose with all axes reversed."""
+        return self.transpose()
 
     def backward(self, grad: np.ndarray | float | None = None) -> None:
         """Compute gradients of this tensor w.r.t. all graph leaves via backprop.
