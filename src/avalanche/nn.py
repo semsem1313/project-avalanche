@@ -107,6 +107,22 @@ class ReLU(Module):
         return "ReLU()"
 
 
+class Softmax(Module):
+    """Numerically stable Softmax activation layer along ``axis``."""
+
+    def __init__(self, axis: int = -1) -> None:
+        self.axis = axis
+
+    def forward(self, x: Tensor) -> Tensor:
+        # Local import avoids any circular dependency between nn.py and losses.py.
+        from .losses import softmax
+
+        return softmax(x, axis=self.axis)
+
+    def __repr__(self) -> str:
+        return f"Softmax(axis={self.axis})"
+
+
 class Sequential(Module):
     """Container that chains layers together in order."""
 
