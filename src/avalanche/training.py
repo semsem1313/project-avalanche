@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Dict, List, Tuple
+from typing import Callable, Dict, List, Tuple
 
 import numpy as np
 
@@ -47,15 +47,19 @@ def train_epoch(
     optimizer: optim.Optimizer,
     batch_size: int = 128,
     rng: np.random.Generator | None = None,
+    augment_fn: Callable[[np.ndarray, np.random.Generator], np.ndarray] | None = None,
 ) -> Tuple[float, float]:
     """Run one full pass (epoch) over shuffled mini-batches and update parameters."""
     total_loss = 0.0
     total_correct = 0
     total_samples = 0
+    generator = rng if rng is not None else np.random.default_rng()
 
     for x_batch, y_batch in batch_iterator(
-        x_train, y_train, batch_size=batch_size, shuffle=True, rng=rng
+        x_train, y_train, batch_size=batch_size, shuffle=True, rng=generator
     ):
+        if augment_fn is not None:
+            x_batch = augment_fn(x_batch, generator)
         n = len(y_batch)
         optimizer.zero_grad()
         logits = model(Tensor(x_batch, requires_grad=False))
@@ -86,6 +90,7 @@ def fit(
     seed: int = 42,
     lr_decay_epoch: int | None = None,
     lr_decay_factor: float = 0.5,
+    augment_fn: Callable[[np.ndarray, np.random.Generator], np.ndarray] | None = None,
     verbose: bool = True,
 ) -> Dict[str, List[float]]:
     """Train ``model`` for ``epochs`` epochs and return per-epoch metric history."""
@@ -117,6 +122,7 @@ def fit(
             optimizer,
             batch_size=batch_size,
             rng=rng,
+            augment_fn=augment_fn,
         )
         elapsed = time.perf_counter() - start
 
@@ -137,6 +143,6 @@ def fit(
         msg += f" | {elapsed:.2f}s"
 
         if verbose:
-            print(msg)
+            print(msg, flush=True)
 
     return history

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, List, Set
+from typing import Any, List, Set, Tuple
 
 import numpy as np
 
+from .conv import _pair, conv2d, max_pool2d
 from .tensor import Tensor
 
 
@@ -121,6 +122,109 @@ class Softmax(Module):
 
     def __repr__(self) -> str:
         return f"Softmax(axis={self.axis})"
+
+
+class Conv2D(Module):
+    """2D convolutional layer using fast vectorized ``im2col`` + matmul.
+
+    Input shape:  ``(N, in_channels, H, W)``
+    Weight shape: ``(out_channels, in_channels, K_h, K_w)`` (He/Kaiming normal init)
+    Bias shape:   ``(out_channels,)`` (zeros)
+    """
+
+    def __init__(
+        self,
+        in_channels: int,
+        out_channels: int,
+        kernel_size: int | Tuple[int, int],
+        stride: int | Tuple[int, int] = 1,
+        padding: int | Tuple[int, int] = 0,
+        bias: bool = True,
+        dtype: Any = np.float64,
+        rng: np.random.Generator | None = None,
+    ) -> None:
+        if in_channels <= 0 or out_channels <= 0:
+            raise ValueError(
+                f"Channels must be positive, got in={in_channels}, out={out_channels}."
+            )
+        self.in_channels = in_channels
+        self.out_channels = out_channels
+        self.kernel_size = _pair(kernel_size)
+        self.stride = _pair(stride)
+        self.padding = _pair(padding)
+        self.use_bias = bias
+
+        k_h, k_w = self.kernel_size
+        generator = rng if rng is not None else np.random.default_rng()
+        scale = np.sqrt(2.0 / (in_channels * k_h * k_w))
+        w_data = generator.normal(
+            0.0, scale, size=(out_channels, in_channels, k_h, k_w)
+        ).astype(dtype)
+        self.weight = Tensor(w_data, requires_grad=True, dtype=dtype)
+
+        if bias:
+            self.bias: Tensor | None = Tensor(
+                np.zeros(out_channels, dtype=dtype), requires_grad=True, dtype=dtype
+            )
+        else:
+            self.bias = None
+
+    def forward(self, x: Tensor) -> Tensor:
+        return conv2d(
+            x,
+            self.weight,
+            self.bias,
+            stride=self.stride,
+            padding=self.padding,
+        )
+
+    def __repr__(self) -> str:
+        return (
+            f"Conv2D({self.in_channels}, {self.out_channels}, "
+            f"kernel_size={self.kernel_size}, stride={self.stride}, "
+            f"padding={self.padding}, bias={self.use_bias})"
+        )
+
+
+class MaxPool2D(Module):
+    """2D max pooling layer downsampling spatial dimensions ``(H, W)``."""
+
+    def __init__(
+        self,
+        kernel_size: int | Tuple[int, int] = 2,
+        stride: int | Tuple[int, int] | None = None,
+        padding: int | Tuple[int, int] = 0,
+    ) -> None:
+        self.kernel_size = _pair(kernel_size)
+        self.stride = _pair(kernel_size if stride is None else stride)
+        self.padding = _pair(padding)
+
+    def forward(self, x: Tensor) -> Tensor:
+        return max_pool2d(
+            x,
+            kernel_size=self.kernel_size,
+            stride=self.stride,
+            padding=self.padding,
+        )
+
+    def __repr__(self) -> str:
+        return (
+            f"MaxPool2D(kernel_size={self.kernel_size}, "
+            f"stride={self.stride}, padding={self.padding})"
+        )
+
+
+class Flatten(Module):
+    """Flatten dimensions from ``start_dim`` onward (keeps batch axis by default)."""
+
+    def __init__(self, start_dim: int = 1) -> None:
+        self.start_dim = start_dim
+
+    def forward(self, x: Tensor) -> Tensor:
+        return x.reshape(x.shape[: self.start_dim] + (-1,))
+
+    def __repr__(self) -> str:
+        return f"Flatten(start_dim={self.start_dim})"
 
 
 class Sequential(Module):

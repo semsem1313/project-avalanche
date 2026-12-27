@@ -27,6 +27,24 @@ MNIST_FILES: Tuple[str, ...] = (
     "t10k-labels-idx1-ubyte.gz",
 )
 
+FASHION_MNIST_MIRRORS: Tuple[str, ...] = (
+    "https://github.com/zalandoresearch/fashion-mnist/raw/master/data/fashion/",
+    "http://fashion-mnist.s3-website.eu-central-1.amazonaws.com/",
+)
+
+FASHION_MNIST_CLASSES: Tuple[str, ...] = (
+    "T-shirt/top",
+    "Trouser",
+    "Pullover",
+    "Dress",
+    "Coat",
+    "Sandal",
+    "Shirt",
+    "Sneaker",
+    "Bag",
+    "Ankle boot",
+)
+
 
 @dataclass
 class ImageDataset:
@@ -114,6 +132,7 @@ def _prepare_image_dataset(
     raw_test_y: np.ndarray,
     normalize: bool = True,
     flatten: bool = True,
+    add_channel_dim: bool = False,
     val_split: int = 5000,
     seed: int = 42,
     dtype: Any = np.float32,
@@ -155,6 +174,11 @@ def _prepare_image_dataset(
         x_train = x_train.reshape(len(x_train), -1)
         x_val = x_val.reshape(len(x_val), -1)
         test_x = test_x.reshape(len(test_x), -1)
+    elif add_channel_dim:
+        # Shape (N, H, W) -> (N, 1, H, W) for Conv2D layers.
+        x_train = x_train[:, None, :, :]
+        x_val = x_val[:, None, :, :]
+        test_x = test_x[:, None, :, :]
 
     return ImageDataset(
         x_train=x_train,
@@ -191,6 +215,40 @@ def load_mnist(
         raw_test_y=raw_test_y,
         normalize=normalize,
         flatten=flatten,
+        val_split=val_split,
+        seed=seed,
+        dtype=dtype,
+    )
+
+
+def load_fashion_mnist(
+    data_dir: str | Path = "datasets/fashion_mnist",
+    normalize: bool = True,
+    flatten: bool = False,
+    add_channel_dim: bool = True,
+    val_split: int = 5000,
+    seed: int = 42,
+    dtype: Any = np.float32,
+) -> ImageDataset:
+    """Download (if needed), parse, split, and preprocess Fashion-MNIST.
+
+    Defaults to 4D ``(N, 1, 28, 28)`` layout ready for ``nn.Conv2D``.
+    """
+    dest = Path(data_dir)
+    paths = [_download_file(FASHION_MNIST_MIRRORS, fname, dest) for fname in MNIST_FILES]
+    raw_train_x = _parse_idx_images(paths[0])
+    raw_train_y = _parse_idx_labels(paths[1])
+    raw_test_x = _parse_idx_images(paths[2])
+    raw_test_y = _parse_idx_labels(paths[3])
+
+    return _prepare_image_dataset(
+        raw_train_x=raw_train_x,
+        raw_train_y=raw_train_y,
+        raw_test_x=raw_test_x,
+        raw_test_y=raw_test_y,
+        normalize=normalize,
+        flatten=flatten,
+        add_channel_dim=add_channel_dim,
         val_split=val_split,
         seed=seed,
         dtype=dtype,

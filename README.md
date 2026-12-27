@@ -30,8 +30,9 @@ winter_proj_scale/ (GitHub: project-avalanche)
 │       ├── nn.py                # Module, Linear, ReLU, Softmax, Sequential
 │       ├── losses.py            # Numerically stable softmax, log_softmax, cross_entropy
 │       ├── optim.py             # Optimizer, SGD (momentum/L2), Adam (bias-corrected)
-│       ├── data.py              # IDX downloader/parser, standardization, batch_iterator
-│       ├── models.py            # Reusable model architectures (MLP)
+│       ├── data.py              # MNIST & Fashion-MNIST IDX downloader/parser, batch_iterator
+│       ├── models.py            # Reusable model architectures (MLP, SimpleCNN)
+│       ├── conv.py              # Naive conv2d, vectorized im2col/col2im, max_pool2d
 │       └── training.py          # Reusable evaluate(), train_epoch(), and fit() loops
 ├── tests/
 │   ├── __init__.py              # Makes tests importable as a package
@@ -44,13 +45,17 @@ winter_proj_scale/ (GitHub: project-avalanche)
 │   ├── test_nn_basic.py         # Module, Linear, ReLU, and Sequential tests
 │   ├── test_losses.py           # Softmax, log_softmax, and CrossEntropyLoss tests
 │   ├── test_optim.py            # SGD/Adam trajectory & XOR training tests
-│   └── test_mlp_pipeline.py     # Offline IDX parsing, batching, MLP, and fit() tests
+│   ├── test_mlp_pipeline.py     # Offline IDX parsing, batching, MLP, and fit() tests
+│   └── test_conv_pool.py        # Naive vs im2col benchmark, Conv2D, MaxPool2D, CNN tests
 ├── examples/
-│   └── train_mnist_mlp.py       # Configurable MNIST MLP training & plotting script
+│   ├── train_mnist_mlp.py       # Configurable MNIST MLP training & plotting script
+│   └── train_fashion_mnist_cnn.py # Configurable Fashion-MNIST CNN training & plotting script
 ├── datasets/                    # Local dataset storage (contents git-ignored)
 ├── reports/
 │   ├── mnist_mlp_curves.png     # MNIST MLP loss & accuracy curves
-│   └── mnist_mlp_metrics.json   # MNIST MLP seed, config, history, & final metrics
+│   ├── mnist_mlp_metrics.json   # MNIST MLP seed, config, history, & final metrics
+│   ├── fashion_mnist_cnn_curves.png   # Fashion-MNIST CNN loss & accuracy curves
+│   └── fashion_mnist_cnn_metrics.json # Fashion-MNIST CNN config, history, & metrics
 └── docs/
     └── glossary.md              # Beginner-friendly terminology glossary
 ```
@@ -98,6 +103,10 @@ python -m venv .venv
 - **Checkpoint 3**: Real-world image pipeline & MNIST MLP (`src/avalanche/data.py`, `models.py`, `training.py`, `examples/train_mnist_mlp.py`):
   - Pure-stdlib/NumPy MNIST IDX downloader & parser, train-only standardization (no leakage), flattening, deterministic `batch_iterator`, configurable `MLP`, and reusable `evaluate()` / `train_epoch()` / `fit()` loops.
   - Trained `MLP([784, 256, 128, 10])` on MNIST to **97.90% test accuracy** (`test_loss=0.0716`) in `42.70s` — beating the 97% target!
+- **Checkpoint 4**: CNNs & Fashion-MNIST (`src/avalanche/conv.py`, `nn.py`, `models.py`, `data.py`, `examples/train_fashion_mnist_cnn.py`):
+  - Reference `conv2d_naive` plus vectorized `im2col` / `col2im` `Conv2D` (**210×–230× faster** than naive loops in our benchmark!).
+  - `MaxPool2D` (zero-copy strided `2×2` fast path + general `-inf`-padded `im2col` path with PyTorch-matching tie-breaking) and `Flatten`.
+  - Trained `SimpleCNN(conv=(12, 24), fc=96)` on Fashion-MNIST with random horizontal flips to **91.31% test accuracy** (`test_loss=0.2414`, peak val acc `92.00%`) — beating the 90% target!
 
 ### Quick Usage Example
 
@@ -130,7 +139,7 @@ optimizer.step()
 | **Checkpoint 1** | Automatic Differentiation Engine (Autograd) | Complete |
 | **Checkpoint 2** | Building Blocks (Linear, ReLU, Softmax, Cross-Entropy, SGD, Adam) | Complete |
 | **Checkpoint 3** | First Model — MLP on MNIST (Target: ≥ 97% test accuracy) | Complete (97.90%) |
-| **Checkpoint 4** | Going Deeper — CNN on Fashion-MNIST (Target: ≥ 90% test accuracy) | Pending |
+| **Checkpoint 4** | Going Deeper — CNN on Fashion-MNIST (Target: ≥ 90% test accuracy) | Complete (91.31%) |
 | **Checkpoint 5** | Bonus Objectives (CIFAR-10, Self-Attention, CuPy GPU, Benchmarks) | Pending |
 
 ---
@@ -169,6 +178,16 @@ All hyperparameters are configurable via CLI flags — for example:
 
 Training curves and full JSON experiment logs are saved to `reports/mnist_mlp_curves.png` and `reports/mnist_mlp_metrics.json`.
 
+### Fashion-MNIST CNN (Checkpoint 4)
+
+Train with the default configuration (`SimpleCNN(conv=(12, 24), fc=96)`, Adam, 10 epochs, batch size 128, `lr=2e-3` decaying `×0.3` at Epoch 7, random horizontal flips):
+
+```powershell
+.venv\Scripts\python.exe -u examples\train_fashion_mnist_cnn.py
+```
+
+All hyperparameters are configurable (e.g., `--conv-channels 16 32 --hidden-dim 128 --epochs 12 --no-random-hflip`). Curves and logs are saved to `reports/fashion_mnist_cnn_curves.png` and `reports/fashion_mnist_cnn_metrics.json`.
+
 ---
 
 ## Results & Achievements
@@ -187,6 +206,22 @@ Training curves and full JSON experiment logs are saved to `reports/mnist_mlp_cu
 | **Total Train Time** | `42.70s` (CPU, pure NumPy) |
 
 Plots & raw logs: [reports/mnist_mlp_curves.png](reports/mnist_mlp_curves.png) | [reports/mnist_mlp_metrics.json](reports/mnist_mlp_metrics.json)
+
+### Checkpoint 4 — Fashion-MNIST CNN
+
+| Metric | Value |
+| :--- | :--- |
+| **Architecture** | `SimpleCNN(conv=(12, 24), fc=96, classes=10)` with `ReLU` + `MaxPool2D(2, 2)` (`116,698` trainable params, `float32`) |
+| **Seed & Split** | `seed=42`, `55,000` train / `5,000` val / `10,000` test |
+| **Normalization & Aug** | Train-only standardization (`mean=0.2860`, `std=0.3530`), random horizontal flip (`p=0.5`) |
+| **Optimizer & Schedule** | `Adam(lr=2e-3, weight_decay=1e-4)`, `batch_size=128`, `10` epochs, `lr × 0.3` at Epoch `7` |
+| **Final Train / Val Acc** | `93.92%` / `91.64%` (peak val acc: `92.00%` at Epoch 9) |
+| **Final Test Accuracy** | **91.31%** (target: ≥ 90.0%) |
+| **Final Test Loss** | **0.2414** |
+| **Total Train Time** | `481.99s` (CPU, pure NumPy) |
+| **`im2col` Speedup** | `210.6×–229.9×` faster than naive reference loops (`1.03–1.15ms` vs `237.9–241.6ms`) |
+
+Plots & raw logs: [reports/fashion_mnist_cnn_curves.png](reports/fashion_mnist_cnn_curves.png) | [reports/fashion_mnist_cnn_metrics.json](reports/fashion_mnist_cnn_metrics.json)
 
 ---
 

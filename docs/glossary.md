@@ -69,3 +69,21 @@ A beginner-friendly glossary of the engineering and Machine Learning terminology
 - **Test Accuracy (and Train/Val/Test Split)**: The fraction of unseen test images (`10,000` images) classified correctly after training finishes. Keeping **train**, **validation**, and **test** strictly separate ensures our final score honestly measures performance on brand-new data.
 - **Pixel Normalization / Standardization**: First scaling pixel integers from `[0, 255]` to `[0.0, 1.0]`, then subtracting the training set mean (`μ ≈ 0.1307`) and dividing by the training set standard deviation (`σ ≈ 0.3081`). Centered, unit-variance inputs make gradients much better behaved and speed up convergence. Statistics are always computed strictly from `x_train` to prevent data leakage.
 - **Overfitting (and Weight Decay)**: When a model memorizes training examples rather than learning general patterns — visible when training accuracy approaches `100%` while validation loss flattens or creeps upward. Regularization techniques like *weight decay* (L2 penalty) help keep weights controlled.
+
+---
+
+## Checkpoint 4 — Convolutional Neural Networks (CNNs) on Fashion-MNIST
+
+- **Convolutional Neural Network (CNN)**: A neural network tailored for grid-like data (images). It preserves the 2D spatial layout `(C, H, W)` and applies small shared pattern detectors across the image to recognize edges, textures, parts, and objects.
+- **Why CNNs Beat MLPs on Images**: Flattening breaks spatial neighborhood relationships and forces an MLP to learn separate weights for every pixel coordinate. CNNs share small filters across all positions, dramatically cutting parameter count and providing translation sensitivity.
+- **Convolution (Cross-Correlation)**: Sliding a small weight grid (kernel) across an image, multiplying overlapping values element-wise, summing them up, and adding a bias at each valid position.
+- **Filter / Kernel**: A small learnable weight grid (e.g., `3 × 3`) acting as a pattern detector — such as vertical edges, sleeves, or shoe soles.
+- **Input Channels & Output Channels**: In NCHW layout `(N, C, H, W)`, `in_channels` is the depth of the incoming tensor (`1` for grayscale, `3` for RGB). `out_channels` is the number of distinct filters learned by the layer; full weight shape is `(out_channels, in_channels, K_h, K_w)`.
+- **Stride**: How many pixels the kernel jumps per step (`stride=1` scans densely; `stride=2` skips every other position, roughly halving spatial dimensions).
+- **Padding**: Adding a border of `0`s (or `-inf` for max pooling!) around an input's height and width so output spatial sizes stay controlled (e.g., `padding=1` with a `3 × 3` kernel and `stride=1` preserves `28 × 28`).
+- **Feature Map**: The 2D activation grid produced by one filter sliding across an image — a spatial heatmap showing where that pattern appeared strongly.
+- **Max Pooling (`MaxPool2D`)**: Downsampling each feature map by keeping only the maximum value inside each window (e.g., `2 × 2`, `stride=2` halves `28×28 → 14×14 → 7×7`). During backpropagation, gradients flow **only** to the winning maximum index inside each window.
+- **`im2col` / `col2im`**: Rearranging every sliding image patch into rows of a 2D matrix so the entire batch convolution becomes one fast BLAS matrix multiplication (`cols @ W_col`). `col2im` reverses the mapping during backprop by accumulating overlapping patch gradients back into image coordinates.
+- **Why Plain Python Loops Are Slow**: Computing millions of output pixels inside nested Python `for` loops incurs massive interpreter overhead per iteration. Vectorized `im2col` + NumPy `@` delegates the arithmetic to compiled C/BLAS routines (over **200× faster** in our benchmark!).
+- **Fashion-MNIST**: A drop-in replacement for MNIST featuring 70,000 `28 × 28` grayscale clothing images across 10 classes (T-shirt/top, Trouser, Pullover, Dress, Coat, Sandal, Shirt, Sneaker, Bag, Ankle boot) — noticeably harder than handwritten digits.
+- **Data Augmentation (Random Horizontal Flip)**: Randomly flipping training images left-to-right (50% chance per image) during training only. This synthetically increases visual variety without touching validation/test sets, helping reduce overfitting.
