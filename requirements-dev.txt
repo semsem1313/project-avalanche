@@ -4,6 +4,5 @@
 pytest>=8.0
 # Used strictly for gradient verification in tests/ — NEVER imported in src/avalanche/.
 torch>=2.6
-
-# Note: Additional visualization tools (e.g., matplotlib for training curves in Checkpoint 3)
-# will be added here only when needed in their respective checkpoints.
+# Used strictly for plotting training curves in examples/ and reports/ — NEVER imported in src/avalanche/.
+matplotlib>=3.8

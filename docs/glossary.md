@@ -52,3 +52,20 @@ A beginner-friendly glossary of the engineering and Machine Learning terminology
 - **Optimizer**: Reads gradients computed by `loss.backward()` and updates each parameter's `.data` to reduce the loss. Every training step runs: `zero_grad()` → forward → `backward()` → `step()`.
 - **SGD (Stochastic Gradient Descent), Momentum & Weight Decay**: Vanilla SGD steps downhill via $\theta \leftarrow \theta - \eta g$. *Momentum* adds a running velocity $v = \mu v + g$ to smooth out zigzags. *Weight decay* adds an L2 penalty term ($\lambda \theta$) to the gradient to discourage overly large weights.
 - **Adam (Adaptive Moment Estimation) & Bias Correction**: Tracks two exponential moving averages per parameter — the 1st moment $m_t$ (smoothed gradient) and 2nd moment $v_t$ (smoothed squared gradient) — corrects their startup bias ($\hat{m}_t = m_t / (1-\beta_1^t)$, $\hat{v}_t = v_t / (1-\beta_2^t)$), and adapts each parameter's step size individually.
+
+---
+
+## Checkpoint 3 — Training an MLP on MNIST
+
+- **MNIST**: A classic handwritten-digit benchmark dataset containing 70,000 grayscale images of digits `0` through `9` (60,000 training images and 10,000 test images), each `28 × 28` pixels.
+- **Numerical Image Representation**: Computers store a grayscale image as a 2D matrix of pixel intensities from `0` (black) to `255` (white). A batch of `N` images becomes a 3D tensor of shape `(N, 28, 28)`.
+- **Image Flattening**: Reshaping each 2D `28 × 28` image into a 1D vector of length `784` (`28 × 28 = 784`) so it can be fed directly into a `Linear` layer.
+- **Multilayer Perceptron (MLP)**: A feedforward neural network built by stacking `Linear` layers with non-linear activations (`ReLU`) between them (e.g., `784 → 256 → 128 → 10`).
+- **Forward Propagation**: Passing a batch of inputs layer by layer through the network to compute raw class scores (`logits`) and the resulting loss before backpropagation begins.
+- **Training Epoch**: One complete pass over every example in the training set (for our MNIST split, all `55,000` training images).
+- **Batch Size (Mini-Batch)**: The number of training examples processed together in a single forward/backward/step update (e.g., `128`). Mini-batches give smoother gradients than single samples while staying much faster and more memory-friendly than using all `55,000` images at once.
+- **Learning Rate (and Learning Rate Decay)**: The step size controlling how far the optimizer moves parameters on each update. *Learning rate decay* lowers the learning rate partway through training (e.g., halving `1e-3 → 5e-4` at Epoch 10) so the model can settle cleanly into a sharper minimum instead of bouncing around.
+- **Training Loss & Validation Loss**: *Training loss* measures error on the data the model learns from. *Validation loss* measures error on a separate held-out split (`5,000` images here) that the optimizer never trains on, letting us monitor generalization during training.
+- **Test Accuracy (and Train/Val/Test Split)**: The fraction of unseen test images (`10,000` images) classified correctly after training finishes. Keeping **train**, **validation**, and **test** strictly separate ensures our final score honestly measures performance on brand-new data.
+- **Pixel Normalization / Standardization**: First scaling pixel integers from `[0, 255]` to `[0.0, 1.0]`, then subtracting the training set mean (`μ ≈ 0.1307`) and dividing by the training set standard deviation (`σ ≈ 0.3081`). Centered, unit-variance inputs make gradients much better behaved and speed up convergence. Statistics are always computed strictly from `x_train` to prevent data leakage.
+- **Overfitting (and Weight Decay)**: When a model memorizes training examples rather than learning general patterns — visible when training accuracy approaches `100%` while validation loss flattens or creeps upward. Regularization techniques like *weight decay* (L2 penalty) help keep weights controlled.
