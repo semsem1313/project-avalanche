@@ -25,8 +25,11 @@ winter_proj_scale/ (GitHub: project-avalanche)
 ├── requirements-dev.txt    # Dev & testing dependencies (pytest, etc.)
 ├── src/
 │   └── avalanche/
-│       ├── __init__.py          # Core library package root (exports Tensor)
-│       └── tensor.py            # NumPy-only Tensor & reverse-mode autograd engine
+│       ├── __init__.py          # Core library package root (Tensor, nn, losses, optim)
+│       ├── tensor.py            # NumPy-only Tensor & reverse-mode autograd engine
+│       ├── nn.py                # Module, Linear, ReLU, Softmax, Sequential
+│       ├── losses.py            # Numerically stable softmax, log_softmax, cross_entropy
+│       └── optim.py             # Optimizer, SGD (momentum/L2), Adam (bias-corrected)
 ├── tests/
 │   ├── __init__.py              # Makes tests importable as a package
 │   ├── gradcheck.py             # PyTorch-free central finite-difference checker
@@ -34,7 +37,10 @@ winter_proj_scale/ (GitHub: project-avalanche)
 │   ├── test_tensor_basic.py     # Core Tensor, graph, +, *, and broadcasting tests
 │   ├── test_tensor_arithmetic.py # Negation, -, /, **, and reflected op tests
 │   ├── test_tensor_ops.py       # matmul, sum, mean, exp, log, reshape, transpose tests
-│   └── test_autograd_gradcheck.py # Finite-difference checks & autograd stress tests
+│   ├── test_autograd_gradcheck.py # Finite-difference checks & autograd stress tests
+│   ├── test_nn_basic.py         # Module, Linear, ReLU, and Sequential tests
+│   ├── test_losses.py           # Softmax, log_softmax, and CrossEntropyLoss tests
+│   └── test_optim.py            # SGD/Adam trajectory & XOR training tests
 ├── examples/               # Runnable examples and training scripts
 ├── datasets/               # Local dataset storage (contents git-ignored)
 ├── reports/                # Saved training curves and experiment logs
@@ -76,23 +82,32 @@ python -m venv .venv
 - **Checkpoint 0**: Git repository initialization, private GitHub repository connection (`project-avalanche`), clean `src/` package layout, strict dependency separation (`requirements.txt` vs `requirements-dev.txt`), local `.venv`, smoke tests, and beginner glossary.
 - **Checkpoint 1**: NumPy-only `Tensor` class and reverse-mode automatic differentiation engine in `src/avalanche/tensor.py`:
   - Dynamic computational graph construction, topological sort (DFS), `backward()`, `zero_grad()`, `float32`/`float64` preservation, and gradient accumulation with `unbroadcast`.
-  - Operations: `+`, `-`, unary `-`, `*`, `/`, `**` (including `0 ** 0` safeguard and reflected non-commutative ops), `@` (1D/2D/3D+ batched & broadcasted), `sum`, `mean`, `exp`, `log`, `reshape`, and `transpose` / `.T`.
+  - Operations: `+`, `-`, unary `-`, `*`, `/`, `**` (including `0 ** 0` safeguard and reflected non-commutative ops), `@` (1D/2D/3D+ batched & broadcasted), `sum`, `mean`, `exp`, `log`, `relu`, `reshape`, and `transpose` / `.T`.
   - Verified against both PyTorch (`torch.float64` / `float32`) and an independent central finite-difference checker (`tests/gradcheck.py`).
+- **Checkpoint 2**: Neural network building blocks (`src/avalanche/nn.py`, `losses.py`, `optim.py`):
+  - Layers: `Module`, `Linear` (He/Kaiming normal init), `ReLU`, `Softmax`, and `Sequential`.
+  - Losses & activations: numerically stable `softmax`, `log_softmax`, `cross_entropy`, and `CrossEntropyLoss` using the Log-Sum-Exp trick directly on raw logits (verified on extreme `±1000` logits).
+  - Optimizers: `Optimizer`, `SGD` (with momentum & weight decay), and `Adam` (bias-corrected 1st/2nd moments & weight decay), verified against PyTorch trajectories (`≤ 2.22e-16`) and an end-to-end 2D XOR classification training run (100.0% accuracy).
 
 ### Quick Usage Example
 
 ```python
-from avalanche import Tensor
+from avalanche import Tensor, nn, losses, optim
 
-a = Tensor(2.0, requires_grad=True)
-b = Tensor(3.0, requires_grad=True)
-c = Tensor(4.0, requires_grad=True)
+model = nn.Sequential(
+    nn.Linear(2, 16),
+    nn.ReLU(),
+    nn.Linear(16, 2),
+)
+criterion = losses.CrossEntropyLoss()
+optimizer = optim.Adam(model.parameters(), lr=0.05)
 
-loss = (a * b) + c
+# One training step
+optimizer.zero_grad()
+logits = model(Tensor(x_batch))
+loss = criterion(logits, y_batch)
 loss.backward()
-
-print(loss.item())        # 10.0
-print(a.grad, b.grad, c.grad)  # 3.0 2.0 1.0
+optimizer.step()
 ```
 
 ---
@@ -103,7 +118,7 @@ print(a.grad, b.grad, c.grad)  # 3.0 2.0 1.0
 | :--- | :--- | :--- |
 | **Checkpoint 0** | Repository & Environment Setup | Complete |
 | **Checkpoint 1** | Automatic Differentiation Engine (Autograd) | Complete |
-| **Checkpoint 2** | Building Blocks (Linear, ReLU, Softmax, Cross-Entropy, SGD, Adam) | Pending |
+| **Checkpoint 2** | Building Blocks (Linear, ReLU, Softmax, Cross-Entropy, SGD, Adam) | Complete |
 | **Checkpoint 3** | First Model — MLP on MNIST (Target: ≥ 97% test accuracy) | Pending |
 | **Checkpoint 4** | Going Deeper — CNN on Fashion-MNIST (Target: ≥ 90% test accuracy) | Pending |
 | **Checkpoint 5** | Bonus Objectives (CIFAR-10, Self-Attention, CuPy GPU, Benchmarks) | Pending |

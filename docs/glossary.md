@@ -35,3 +35,20 @@ A beginner-friendly glossary of the engineering and Machine Learning terminology
 - **Broadcasting & Unbroadcasting**: *Broadcasting* is NumPy's rule for aligning smaller shapes with larger ones (e.g., adding a `(3,)` bias to a `(2, 3)` batch) by virtually repeating elements. *Unbroadcasting* reverses this during backpropagation by summing upstream gradients over every prepended or stretched size-1 axis so `grad.shape` matches the original input shape.
 - **Central Finite Differences (Numerical Gradient Checking)**: Estimating $\frac{\partial f}{\partial x_i} \approx \frac{f(x + \epsilon e_i) - f(x - \epsilon e_i)}{2\epsilon}$ using pure calculus. Used in `tests/gradcheck.py` to independently verify our analytical gradients without PyTorch.
 - **`zero_grad()` & Gradient Accumulation**: Autograd adds (`+=`) incoming gradients instead of overwriting them, which makes multi-path graphs and micro-batch accumulation work automatically. Calling `zero_grad()` resets `tensor.grad = None` before starting a fresh training step.
+
+---
+
+## Checkpoint 2 — Neural Network Building Blocks
+
+- **Weights & Biases**: The learnable parameters (`requires_grad=True`) inside a neural network. Weights ($W$) scale how strongly each input affects each output; biases ($b$) shift outputs up or down independently of the input.
+- **Neural Network Layer (`Module`)**: A reusable building block that transforms input tensors using its own learnable parameters. Sharing a base `Module` class lets models collect every trainable parameter automatically with `model.parameters()` and reset them with `model.zero_grad()`.
+- **Linear (Fully Connected) Layer & He/Kaiming Initialization**: Computes $Y = XW + b$ using matrix multiplication and broadcasted bias addition. *He/Kaiming initialization* fills $W$ with small random values scaled by $\sqrt{2 / \text{in\_features}}$ (and zeros for $b$) to break symmetry and keep activation magnitudes healthy when paired with ReLU.
+- **Activation Function & Non-Linearity**: An element-wise non-linear function placed between Linear layers. Without it, stacking any number of Linear layers collapses mathematically into a single straight-line transformation.
+- **ReLU (Rectified Linear Unit)**: Defined as $\text{ReLU}(x) = \max(0, x)$. Keeps positive values unchanged and zeroes out negatives; its gradient is `1` for $x > 0$ and `0` for $x \le 0$.
+- **Logits**: The raw, unconstrained output scores produced by a classifier's final Linear layer before converting them into probabilities.
+- **Softmax**: Converts a vector of logits into probabilities in $[0, 1]$ that sum to $1$: $\text{Softmax}(z)_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$. Always shifts logits by subtracting $\max(z)$ first so `exp()` never overflows.
+- **Cross-Entropy Loss**: Measures how poorly predicted probabilities match the true class label $y$: $\mathcal{L} = -\ln(p_y)$. Low when confident and correct; very high when confident and wrong.
+- **Log-Sum-Exp (LSE) Trick**: Computing $\ln(\sum_j e^{z_j}) = m + \ln(\sum_j e^{z_j - m})$ where $m = \max_j z_j$. Used inside `log_softmax` and `cross_entropy` directly on raw logits to prevent both `exp(1000) = inf` overflow and `log(0) = -inf` underflow.
+- **Optimizer**: Reads gradients computed by `loss.backward()` and updates each parameter's `.data` to reduce the loss. Every training step runs: `zero_grad()` → forward → `backward()` → `step()`.
+- **SGD (Stochastic Gradient Descent), Momentum & Weight Decay**: Vanilla SGD steps downhill via $\theta \leftarrow \theta - \eta g$. *Momentum* adds a running velocity $v = \mu v + g$ to smooth out zigzags. *Weight decay* adds an L2 penalty term ($\lambda \theta$) to the gradient to discourage overly large weights.
+- **Adam (Adaptive Moment Estimation) & Bias Correction**: Tracks two exponential moving averages per parameter — the 1st moment $m_t$ (smoothed gradient) and 2nd moment $v_t$ (smoothed squared gradient) — corrects their startup bias ($\hat{m}_t = m_t / (1-\beta_1^t)$, $\hat{v}_t = v_t / (1-\beta_2^t)$), and adapts each parameter's step size individually.
